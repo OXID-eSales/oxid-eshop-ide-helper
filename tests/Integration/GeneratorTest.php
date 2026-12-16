@@ -10,12 +10,11 @@ declare(strict_types=1);
 namespace OxidEsales\EshopIdeHelper\tests\Integration;
 
 use OxidEsales\EshopIdeHelper\Generator;
+use OxidEsales\EshopIdeHelper\tests\TemporaryDirectoryTrait;
 use OxidEsales\Facts\Facts;
 use OxidEsales\UnifiedNameSpaceGenerator\UnifiedNameSpaceClassMapProvider;
 use OxidEsales\UnifiedNameSpaceGenerator\BackwardsCompatibilityClassMapProvider;
 use OxidEsales\UnifiedNameSpaceGenerator\Exceptions\OutputDirectoryValidationException;
-use org\bovigo\vfs\vfsStream;
-use org\bovigo\vfs\vfsStreamDirectory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -25,8 +24,9 @@ use OxidEsales\EshopIdeHelper\Core\ModuleExtendClassMapProvider;
 
 final class GeneratorTest extends TestCase
 {
-    private ?vfsStreamDirectory $vfsStreamDirectory = null;
-    private string $rootDirectory = 'root';
+    use TemporaryDirectoryTrait;
+
+    private ?string $outputDirectory = null;
 
     public static function providerClassMaps(): array
     {
@@ -72,7 +72,7 @@ final class GeneratorTest extends TestCase
         $this->assertFileEquals(
             $pathToIdeHelperOutput,
             Path::join(
-                $this->getVirtualOutputDirectory(),
+                $this->getOutputDirectory(),
                 '.ide-helper.php'
             )
         );
@@ -92,6 +92,9 @@ final class GeneratorTest extends TestCase
         );
         $pathToModuleExtendClassMap = Path::join($this->getPathToTestData(), 'Valid', "ModuleExtendClassMap.php");
 
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write to read-only directories');
+        }
         $generator = new Generator(
             $this->getFactsMock(0555),
             $this->getUnifiedNameSpaceClassMapProviderMock($pathToUnifiedNameSpaceClassMap),
@@ -124,7 +127,7 @@ final class GeneratorTest extends TestCase
         );
         $generator->generate();
 
-        $pathToOxidPhpStormMetaPhpOutput = Path::join($this->getVirtualOutputDirectory(), '.phpstorm.meta.php/oxid.meta.php');
+        $pathToOxidPhpStormMetaPhpOutput = Path::join($this->getOutputDirectory(), '.phpstorm.meta.php/oxid.meta.php');
         $this->assertFileExists($pathToOxidPhpStormMetaPhpOutput);
         $this->assertFileEquals(
             Path::join($this->getPathToTestData(), 'Valid', 'oxid.meta.php'),
@@ -139,7 +142,7 @@ final class GeneratorTest extends TestCase
             ->getStub();
         $factsMock
             ->method('getShopRootPath')
-            ->willReturn($this->getVirtualOutputDirectory($permissionsForShopRootPath));
+            ->willReturn($this->getOutputDirectory($permissionsForShopRootPath));
         return $factsMock;
     }
 
@@ -202,30 +205,19 @@ final class GeneratorTest extends TestCase
         return __DIR__ . DIRECTORY_SEPARATOR . 'testData' . DIRECTORY_SEPARATOR;
     }
 
-    private function getVirtualOutputDirectory(int $permissions = 0777, ?array $structure = null): string
+    private function getOutputDirectory(int $permissions = 0777, ?array $structure = null): string
     {
         if (!is_array($structure)) {
             $structure = [];
         }
 
-        vfsStream::create($structure, $this->getVfsStreamDirectory());
-        $directory = $this->getVfsRootPath();
+        if ($this->outputDirectory === null) {
+            $this->outputDirectory = $this->createTemporaryDirectory();
+        }
+        $this->createDirectoryStructure($this->outputDirectory, $structure);
+        $directory = $this->outputDirectory . DIRECTORY_SEPARATOR;
         chmod($directory, $permissions);
 
         return $directory;
-    }
-
-    private function getVfsStreamDirectory(): vfsStreamDirectory
-    {
-        if (is_null($this->vfsStreamDirectory)) {
-            $this->vfsStreamDirectory = vfsStream::setup($this->rootDirectory);
-        }
-
-        return $this->vfsStreamDirectory;
-    }
-
-    private function getVfsRootPath(): string
-    {
-        return vfsStream::url($this->rootDirectory) . DIRECTORY_SEPARATOR;
     }
 }

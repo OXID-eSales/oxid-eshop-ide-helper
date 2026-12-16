@@ -9,9 +9,6 @@
         "symfony/filesystem": "^6.3",
         "twig/twig": "^3.14"
     },
-    "require-dev": {
-        "mikey179/vfsstream": "~1.6.0"
-    },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {

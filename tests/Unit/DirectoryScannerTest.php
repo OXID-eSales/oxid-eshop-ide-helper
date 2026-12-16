@@ -9,20 +9,19 @@ declare(strict_types=1);
 
 namespace OxidEsales\EshopIdeHelper\tests\Unit;
 
-use org\bovigo\vfs\vfsStream;
-use org\bovigo\vfs\vfsStreamDirectory;
 use OxidEsales\EshopIdeHelper\Core\DirectoryScanner;
+use OxidEsales\EshopIdeHelper\tests\TemporaryDirectoryTrait;
 use PHPUnit\Framework\TestCase;
 
 final class DirectoryScannerTest extends TestCase
 {
-    protected vfsStreamDirectory $root;
+    use TemporaryDirectoryTrait;
+
     protected string $rootPath;
 
     protected function setUp(): void
     {
-        $this->root = vfsStream::setup();
-        $this->rootPath = $this->root->url();
+        $this->rootPath = $this->createTemporaryDirectory();
     }
 
     /**
@@ -49,7 +48,7 @@ final class DirectoryScannerTest extends TestCase
     public function testScanForFilesSuccess(): void
     {
         $fileName = uniqid();
-        vfsStream::newFile($fileName)->at($this->root);
+        $this->createDirectoryStructure($this->rootPath, [$fileName => '']);
 
         $scanner = new DirectoryScanner($fileName, $this->rootPath);
         $this->assertCount(1, $scanner->getFilePaths());
@@ -58,9 +57,7 @@ final class DirectoryScannerTest extends TestCase
     public function testHiddenDirectoriesAreSkipped(): void
     {
         $fileName = uniqid();
-        $hiddenDir = vfsStream::newDirectory('.' . uniqid())->at($this->root);
-
-        vfsStream::newFile($fileName)->at($hiddenDir);
+        $this->createDirectoryStructure($this->rootPath, ['.' . uniqid() => [$fileName => '']]);
 
         $scanner = new DirectoryScanner($fileName, $this->rootPath);
         $this->assertEmpty($scanner->getFilePaths());
@@ -69,7 +66,7 @@ final class DirectoryScannerTest extends TestCase
     public function testHiddenFilesAreSkipped(): void
     {
         $HiddenFileName = '.' . uniqid();
-        vfsStream::newFile($HiddenFileName)->at($this->root);
+        $this->createDirectoryStructure($this->rootPath, [$HiddenFileName => '']);
 
         $scanner = new DirectoryScanner($HiddenFileName, $this->rootPath);
         $this->assertEmpty($scanner->getFilePaths());
